@@ -1,6 +1,7 @@
 import builtins
 
 import main
+import gatekeeper.shop as shop
 
 
 def test_cli_accepts_multiple_messages_until_exit(monkeypatch) -> None:
@@ -54,6 +55,7 @@ def test_cli_accepts_multiple_messages_until_exit(monkeypatch) -> None:
 
 
 def test_refund_requires_terminal_yes(monkeypatch, capsys) -> None:
+    monkeypatch.setattr(shop, "REFUNDED", {})
     answers = iter(["maybe", "yes"])
     prompts: list[str] = []
 
@@ -81,6 +83,7 @@ def test_refund_is_rejected_when_terminal_answer_is_blank(
     monkeypatch,
     capsys,
 ) -> None:
+    monkeypatch.setattr(shop, "REFUNDED", {})
     monkeypatch.setattr(builtins, "input", lambda _prompt: "")
 
     approved = main.approve_tool_use(

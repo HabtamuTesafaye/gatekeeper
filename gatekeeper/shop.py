@@ -36,6 +36,7 @@ ORDERS: dict[str, Order] = {
         "item": "running shoes",
     },
 }
+REFUNDED: dict[str, Decimal] = {}
 
 
 class RefundRequest(BaseModel):
@@ -69,9 +70,14 @@ def validate_refund_request(data: object) -> tuple[RefundRequest, Order]:
 
     refund_amount = Decimal(str(request.amount))
     order_total = Decimal(str(order["amount"]))
-    if refund_amount > order_total:
+    remaining = order_total - REFUNDED.get(
+        request.order_id,
+        Decimal("0.00"),
+    )
+    if refund_amount > remaining:
         raise ShopError(
-            f"Refund amount cannot exceed the order total of ${order_total:.2f}."
+            "Refund amount cannot exceed the order total's remaining "
+            f"refundable balance of ${remaining:.2f}."
         )
 
     return request, order
@@ -86,6 +92,9 @@ def refund(order_id: str, amount: float, reason: str) -> dict[str, str | float]:
         }
     )
     refund_amount = Decimal(str(request.amount))
+    REFUNDED[request.order_id] = (
+        REFUNDED.get(request.order_id, Decimal("0.00")) + refund_amount
+    )
     print(
         f"[REFUND] {request.order_id} ${refund_amount:.2f} "
         f"for {request.reason}"

@@ -1,3 +1,4 @@
+import json
 from decimal import Decimal
 from typing import Any
 
@@ -30,20 +31,24 @@ For greetings or general questions, answer without looking up an order.
 
 
 def approve_tool_use(tool_name: str, arguments: dict[str, Any]) -> bool:
-    if tool_name != "refund":
-        return True
+    if tool_name == "refund":
+        request, order = validate_refund_request(arguments)
+        order_total = Decimal(str(order["amount"]))
+        refund_amount = Decimal(str(request.amount))
+        description = (
+            f"{request.order_id} {order['item']}: "
+            f"${refund_amount:.2f} of ${order_total:.2f} for {request.reason}"
+        )
+        prompt = "Approve refund? [y/N]: "
+    else:
+        description = f"{tool_name}: {json.dumps(arguments, ensure_ascii=False)}"
+        prompt = f"Approve {tool_name}? [y/N]: "
 
-    request, order = validate_refund_request(arguments)
-    order_total = Decimal(str(order["amount"]))
-    refund_amount = Decimal(str(request.amount))
-    print(
-        f"\n[APPROVAL] {request.order_id} {order['item']}: "
-        f"${refund_amount:.2f} of ${order_total:.2f} for {request.reason}."
-    )
+    print(f"\n[APPROVAL] {description}.")
 
     while True:
         try:
-            answer = input("Approve refund? [y/N]: ").strip().lower()
+            answer = input(prompt).strip().lower()
         except EOFError:
             print("\n[APPROVAL] No approval received; refund not processed.")
             return False

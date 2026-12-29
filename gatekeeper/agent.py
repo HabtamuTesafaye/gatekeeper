@@ -3,6 +3,11 @@ import logging
 from collections.abc import Callable
 from typing import Any, Protocol
 
+from gatekeeper.approvals import (
+    RISKY_TOOLS,
+    SAFE_TOOLS,
+    append_approval_log,
+)
 from gatekeeper.tools import TOOL_SCHEMAS, dispatch_tool
 
 
@@ -21,6 +26,74 @@ def _final_text(response: Any) -> str:
     ).strip()
 
 
+def _dispatch_tool_use(
+    tool_name: str,
+    arguments: dict[str, Any],
+) -> tuple[str, bool]:
+    try:
+        result = dispatch_tool(tool_name, arguments)
+        return json.dumps(result, ensure_ascii=False), False
+    except (TypeError, ValueError) as error:
+        return str(error), True
+
+
+def _execute_tool_use(
+    tool_name: str,
+    arguments: dict[str, Any],
+    approve_tool: Callable[[str, dict[str, Any]], bool],
+    denied_risky_tools: set[str],
+) -> tuple[str, bool]:
+    if tool_name in RISKY_TOOLS:
+        if tool_name in denied_risky_tools:
+            append_approval_log(
+                tool_name,
+                arguments,
+                False,
+                "denied after a previous rejection",
+            )
+            return "The request was not approved; no action was taken.", True
+
+        try:
+            approved = approve_tool(tool_name, arguments)
+        except (TypeError, ValueError) as error:
+            append_approval_log(
+                tool_name,
+                arguments,
+                False,
+                f"approval failed: {error}",
+            )
+            return str(error), True
+
+        if not approved:
+            denied_risky_tools.add(tool_name)
+            append_approval_log(
+                tool_name,
+                arguments,
+                False,
+                "rejected by the operator",
+            )
+            return "The request was not approved; no action was taken.", True
+
+        append_approval_log(
+            tool_name,
+            arguments,
+            True,
+            "approved; execution authorized",
+        )
+        return _dispatch_tool_use(tool_name, arguments)
+
+    if tool_name in SAFE_TOOLS:
+        return _dispatch_tool_use(tool_name, arguments)
+
+    append_approval_log(
+        tool_name,
+        arguments,
+        False,
+        "denied: tool is not classified",
+    )
+    return f"Unclassified tool '{tool_name}' was denied.", True
+
+
 def run_agent(
     messages: list[dict[str, Any]],
     system_prompt: str,
@@ -31,7 +104,7 @@ def run_agent(
         raise ValueError("messages must end with a user message.")
 
     conversation = list(messages)
-    refund_approval_denied = False
+    denied_risky_tools: set[str] = set()
 
     for _ in range(MAX_TURNS):
         response = client.messages.create(
@@ -72,27 +145,12 @@ def run_agent(
 
         for tool_use in tool_uses:
             print(f"[TOOL] {tool_use.name} {tool_use.input}")
-            try:
-                approved = (
-                    False
-                    if tool_use.name == "refund" and refund_approval_denied
-                    else approve_tool(tool_use.name, tool_use.input)
-                )
-                if approved:
-                    result = dispatch_tool(tool_use.name, tool_use.input)
-                    result_content = json.dumps(result, ensure_ascii=False)
-                    is_error = False
-                else:
-                    if tool_use.name == "refund":
-                        refund_approval_denied = True
-                    result_content = (
-                        f"The {tool_use.name} request was not approved; "
-                        "no action was taken."
-                    )
-                    is_error = True
-            except (TypeError, ValueError) as error:
-                result_content = str(error)
-                is_error = True
+            result_content, is_error = _execute_tool_use(
+                tool_use.name,
+                tool_use.input,
+                approve_tool,
+                denied_risky_tools,
+            )
 
             tool_result: dict[str, Any] = {
                 "type": "tool_result",

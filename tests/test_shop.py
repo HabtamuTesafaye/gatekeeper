@@ -1,7 +1,15 @@
+from decimal import Decimal
+
 import pytest
 from pydantic import ValidationError
 
-from gatekeeper.shop import RefundRequest, ShopError, lookup_order, refund
+from gatekeeper.shop import (
+    REFUNDED,
+    RefundRequest,
+    ShopError,
+    lookup_order,
+    refund,
+)
 
 
 def test_valid_refund_request() -> None:
@@ -92,3 +100,13 @@ def test_refund_over_total_is_blocked(
         refund("ORD-1042", 500, "damaged")
 
     assert "[REFUND]" not in capsys.readouterr().out
+
+
+def test_second_full_refund_is_blocked() -> None:
+    REFUNDED.pop("ORD-1042", None)
+
+    refund("ORD-1042", 89.99, "damaged")
+    with pytest.raises(ShopError, match="remaining refundable balance"):
+        refund("ORD-1042", 89.99, "damaged")
+
+    assert REFUNDED["ORD-1042"] == Decimal("89.99")

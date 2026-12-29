@@ -39,6 +39,8 @@ tool-use rounds. Refunds are simulated: they print a `[REFUND]` line, and no
 payment is made. Before a refund is executed, the terminal asks the operator
 to approve or reject it. Only `y` or `yes` approves; a blank answer or `n`
 rejects it.
+Risky tool decisions are appended to the local, Git-ignored `approvals.jsonl`.
+Refunded totals are tracked in memory and reset when the CLI exits.
 
 ### Example
 
@@ -79,7 +81,7 @@ Or run `task test` if the Task CLI is installed.
 | Version | Scope |
 | --- | --- |
 | v0.1 | Shop agent, fixed tool registry, refund amount guard, simulated refunds. |
-| v0.2 (in progress) | Terminal approval before refunds (implemented); cumulative refund tracking to prevent duplicate refunds (planned). |
+| v0.2 (current) | Terminal approval, in-process cumulative refund limits, and an append-only approval log. |
 | v0.5 | Queue approval requests and notify the owner asynchronously. |
 
 Imports flow one way: `main` → `gatekeeper.agent` → `gatekeeper.tools` →
