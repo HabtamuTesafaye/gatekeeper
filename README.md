@@ -1,50 +1,83 @@
-# Gatekeeper v0.1
+# Gatekeeper
 
-A small shop-support agent with a package boundary between the generic agent
-loop, tool registry, and shop domain.
+Gatekeeper is a customer-support agent for an online shop that looks up orders
+and handles simulated refund requests, with a code-enforced refund limit. v0.1
+provides the agent and its guards; v0.2 adds terminal human approval before a
+refund is processed.
 
 ## Setup
 
-Use Python 3.10 or newer and install the [Task CLI](https://taskfile.dev/installation).
-From the Gatekeeper project root, run:
+Use Python 3.10 or newer. From the project root, create and activate a virtual
+environment, then install the project:
 
 ```bash
-task install
+python -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
 ```
 
-This reuses the shared course environment at `../.venv` and installs Gatekeeper
-there. Project dependencies are shared with the other course projects.
-
-Create a local `.env` from the safe example and add your API key:
+Create a local `.env` and add your Anthropic API key:
 
 ```bash
 cp .env.example .env
 ```
 
-Then set `ANTHROPIC_API_KEY` in `.env`. The real `.env` file is ignored by Git.
+The `.env` file is ignored by Git.
+
+If you have the [Task CLI](https://taskfile.dev/installation), the equivalent
+shortcuts are `task install`, `task run`, and `task test`. They use the
+project-local `.venv`.
 
 ## Run
 
 ```bash
-task run
+python main.py
 ```
 
-Enter customer messages at the prompt. The CLI stays open for more questions;
-type `quit` or `exit` to leave. Each question starts a new agent conversation.
-The agent can make up to five tool-use rounds, prints each local tool run, and
-then prints its customer-facing reply. Refunds are simulated and only print a
-`[REFUND]` line; no payment is made.
-For v0.2, add approval before processing refunds, report pending refunds as
-awaiting approval, and track refunded totals to prevent duplicate refunds.
+Enter customer messages at the prompt. Conversation history is kept between
+questions; type `quit` or `exit` to leave. The agent can make up to five
+tool-use rounds. Refunds are simulated: they print a `[REFUND]` line, and no
+payment is made.
+
+### Example
+
+Illustrative v0.1 exchange (the refund is simulated):
+
+```text
+Customer: Refund $500 for ORD-1042; the headphones arrived damaged.
+Northstar Shop: The order total is $89.99, so I can't refund $500.
+Customer: Yes, do the $89.99.
+[REFUND] ORD-1042 $89.99 for damaged
+Northstar Shop: I've processed the $89.99 refund.
+```
+
+## What I learned
+
+- Strict tool use guarantees the input's shape, not its business validity. The
+  refund-over-total check lives in shop code and is unit-tested.
+- In live tests, Claude sometimes refused an over-limit refund before calling
+  the refund tool. A forced-tool test proves the code guard works independently
+  of the model's judgment.
+- The model can request tools, but code dispatches only names in a fixed
+  registry.
 
 ## Tests
 
+With the virtual environment active:
+
 ```bash
-task test
+pytest -q
 ```
 
-`task run` and `task test` run `task install` first and use the shared
-environment's Python directly; manual activation is unnecessary.
+Or run `task test` if the Task CLI is installed.
+
+## Roadmap
+
+| Version | Scope |
+| --- | --- |
+| v0.1 (current) | Shop agent, fixed tool registry, refund amount guard, simulated refunds. |
+| v0.2 | Terminal yes/no human approval before processing a refund; track cumulative refunds to prevent duplicate refunds. |
+| v0.5 | Queue approval requests and notify the owner asynchronously. |
 
 Imports flow one way: `main` → `gatekeeper.agent` → `gatekeeper.tools` →
 `gatekeeper.shop`. The shop domain does not import the Anthropic SDK.
