@@ -1,3 +1,5 @@
+from typing import Any
+
 from anthropic import Anthropic
 from dotenv import load_dotenv
 
@@ -25,6 +27,7 @@ For greetings or general questions, answer without looking up an order.
 def main() -> None:
     load_dotenv()
     client = Anthropic()
+    messages: list[dict[str, Any]] = []
 
     while True:
         try:
@@ -40,7 +43,9 @@ def main() -> None:
             print("Enter a message, or type 'quit' to exit.")
             continue
 
-        run_agent(user_text, SYSTEM_PROMPT, client)
+        messages.append({"role": "user", "content": user_text})
+        final_text, messages = run_agent(messages, SYSTEM_PROMPT, client)
+        print(final_text)
 
 
 if __name__ == "__main__":

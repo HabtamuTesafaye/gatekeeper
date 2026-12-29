@@ -34,8 +34,8 @@ type `quit` or `exit` to leave. Each question starts a new agent conversation.
 The agent can make up to five tool-use rounds, prints each local tool run, and
 then prints its customer-facing reply. Refunds are simulated and only print a
 `[REFUND]` line; no payment is made.
-For v0.2, add approval before processing refunds and tell customers when a
-refund is awaiting approval rather than saying it has been completed.
+For v0.2, add approval before processing refunds, report pending refunds as
+awaiting approval, and track refunded totals to prevent duplicate refunds.
 
 ## Tests
 

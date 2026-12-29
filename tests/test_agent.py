@@ -12,7 +12,9 @@ class FakeClient:
         self.messages = SimpleNamespace(create=self.create)
 
     def create(self, **kwargs: object) -> object:
-        self.calls.append(kwargs)
+        call = dict(kwargs)
+        call["messages"] = list(kwargs["messages"])
+        self.calls.append(call)
         return next(self.responses)
 
 
@@ -66,9 +68,43 @@ def test_agent_marks_over_limit_refund_as_tool_error() -> None:
     output = io.StringIO()
 
     with contextlib.redirect_stdout(output):
-        run_agent("Refund ORD-1042 $500, damaged.", "Test prompt", client)
+        final_text, history = run_agent(
+            [
+                {
+                    "role": "user",
+                    "content": "Refund ORD-1042 $500, damaged.",
+                }
+            ],
+            "Test prompt",
+            client,
+        )
 
     refund_result = client.calls[2]["messages"][-1]["content"][0]
+    assert final_text == "That refund exceeds the order total."
+    assert history[-1]["role"] == "assistant"
     assert refund_result["is_error"] is True
     assert "cannot exceed the order total" in refund_result["content"]
     assert "[REFUND]" not in output.getvalue()
+
+
+def test_agent_warns_if_response_hits_max_tokens(caplog) -> None:
+    client = FakeClient(
+        [
+            SimpleNamespace(
+                stop_reason="max_tokens",
+                content=[
+                    SimpleNamespace(type="text", text="Partial response")
+                ],
+            )
+        ]
+    )
+
+    final_text, history = run_agent(
+        [{"role": "user", "content": "Hello"}],
+        "Test prompt",
+        client,
+    )
+
+    assert final_text == "Partial response"
+    assert history[-1]["role"] == "assistant"
+    assert "max_tokens" in caplog.text
