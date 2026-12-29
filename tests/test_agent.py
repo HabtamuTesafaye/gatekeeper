@@ -95,6 +95,9 @@ def test_agent_marks_over_limit_refund_as_tool_error(
     assert refund_result["is_error"] is True
     assert "cannot exceed the order total" in refund_result["content"]
     assert "[REFUND]" not in output.getvalue()
+    record = json.loads(audit_path.read_text(encoding="utf-8").splitlines()[0])
+    assert record["approved"] is True
+    assert "remaining refundable balance" in record["result"]["error"]
 
 
 def test_agent_executes_refund_after_approval(tmp_path, monkeypatch) -> None:
@@ -161,7 +164,7 @@ def test_agent_executes_refund_after_approval(tmp_path, monkeypatch) -> None:
     assert record["tool"] == "refund"
     assert record["args"]["order_id"] == "ORD-1043"
     assert record["approved"] is True
-    assert record["result"] == "approved; execution authorized"
+    assert record["result"]["status"] == "refund processed"
 
 
 def test_agent_does_not_retry_a_refund_after_approval_is_rejected(

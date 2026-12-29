@@ -93,6 +93,17 @@ def test_lookup_order_rejects_unknown_order() -> None:
         lookup_order("ORD-9999")
 
 
+def test_lookup_order_reports_refunded_and_refundable_balances(
+    monkeypatch,
+) -> None:
+    monkeypatch.setitem(REFUNDED, "ORD-1042", Decimal("20.00"))
+
+    order = lookup_order("ORD-1042")
+
+    assert order["refunded"] == 20.0
+    assert order["refundable"] == 69.99
+
+
 def test_refund_over_total_is_blocked(
     capsys: pytest.CaptureFixture[str],
 ) -> None:

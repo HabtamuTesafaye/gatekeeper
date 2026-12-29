@@ -40,7 +40,9 @@ payment is made. Before a refund is executed, the terminal asks the operator
 to approve or reject it. Only `y` or `yes` approves; a blank answer or `n`
 rejects it.
 Risky tool decisions are appended to the local, Git-ignored `approvals.jsonl`.
-Refunded totals are tracked in memory and reset when the CLI exits.
+Order lookups include the refunded total and remaining refundable balance, so
+the agent doesn't rely on chat history to prevent a duplicate refund. Refunded
+totals are tracked in memory and reset when the CLI exits.
 
 ### Example
 

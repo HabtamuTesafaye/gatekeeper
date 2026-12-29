@@ -17,7 +17,10 @@ class ToolDispatchError(ValueError):
 
 LOOKUP_ORDER_SCHEMA: dict[str, Any] = {
     "name": "lookup_order",
-    "description": "Look up a shop order by its order ID.",
+    "description": (
+        "Look up a shop order's status, total, refunded amount, and remaining "
+        "refundable balance by order ID."
+    ),
     "input_schema": {
         "type": "object",
         "properties": {

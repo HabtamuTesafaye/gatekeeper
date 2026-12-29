@@ -13,7 +13,7 @@ def append_approval_log(
     tool_name: str,
     arguments: dict[str, Any],
     approved: bool,
-    result: str,
+    result: object,
 ) -> None:
     record = {
         "time": datetime.now(timezone.utc).isoformat(),

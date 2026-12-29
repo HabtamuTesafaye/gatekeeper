@@ -59,7 +59,14 @@ def lookup_order(order_id: str) -> dict[str, object]:
     if order is None:
         raise ShopError(f"Order {order_id} was not found.")
 
-    return {"order_id": order_id, **order}
+    order_total = Decimal(str(order["amount"]))
+    refunded = REFUNDED.get(order_id, Decimal("0.00"))
+    return {
+        "order_id": order_id,
+        **order,
+        "refunded": float(refunded),
+        "refundable": float(order_total - refunded),
+    }
 
 
 def validate_refund_request(data: object) -> tuple[RefundRequest, Order]:

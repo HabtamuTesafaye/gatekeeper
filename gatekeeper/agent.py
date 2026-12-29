@@ -29,12 +29,13 @@ def _final_text(response: Any) -> str:
 def _dispatch_tool_use(
     tool_name: str,
     arguments: dict[str, Any],
-) -> tuple[str, bool]:
+) -> tuple[str, bool, object]:
     try:
         result = dispatch_tool(tool_name, arguments)
-        return json.dumps(result, ensure_ascii=False), False
+        return json.dumps(result, ensure_ascii=False), False, result
     except (TypeError, ValueError) as error:
-        return str(error), True
+        error_text = str(error)
+        return error_text, True, {"error": error_text}
 
 
 def _execute_tool_use(
@@ -74,16 +75,24 @@ def _execute_tool_use(
             )
             return "The request was not approved; no action was taken.", True
 
+        result_content, is_error, result = _dispatch_tool_use(
+            tool_name,
+            arguments,
+        )
         append_approval_log(
             tool_name,
             arguments,
             True,
-            "approved; execution authorized",
+            result,
         )
-        return _dispatch_tool_use(tool_name, arguments)
+        return result_content, is_error
 
     if tool_name in SAFE_TOOLS:
-        return _dispatch_tool_use(tool_name, arguments)
+        result_content, is_error, _result = _dispatch_tool_use(
+            tool_name,
+            arguments,
+        )
+        return result_content, is_error
 
     append_approval_log(
         tool_name,
