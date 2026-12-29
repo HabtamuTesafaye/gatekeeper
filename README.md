@@ -1,9 +1,8 @@
 # Gatekeeper
 
 Gatekeeper is a customer-support agent for an online shop that looks up orders
-and handles simulated refund requests, with a code-enforced refund limit. v0.1
-provides the agent and its guards; v0.2 adds terminal human approval before a
-refund is processed.
+and handles simulated refund requests, with a code-enforced refund limit and
+terminal approval before a refund is processed.
 
 ## Setup
 
@@ -37,16 +36,20 @@ python main.py
 Enter customer messages at the prompt. Conversation history is kept between
 questions; type `quit` or `exit` to leave. The agent can make up to five
 tool-use rounds. Refunds are simulated: they print a `[REFUND]` line, and no
-payment is made.
+payment is made. Before a refund is executed, the terminal asks the operator
+to approve or reject it. Only `y` or `yes` approves; a blank answer or `n`
+rejects it.
 
 ### Example
 
-Illustrative v0.1 exchange (the refund is simulated):
+Illustrative exchange (the refund is simulated):
 
 ```text
 Customer: Refund $500 for ORD-1042; the headphones arrived damaged.
 Northstar Shop: The order total is $89.99, so I can't refund $500.
 Customer: Yes, do the $89.99.
+[APPROVAL] ORD-1042 wireless headphones: $89.99 of $89.99 for damaged.
+Approve refund? [y/N]: y
 [REFUND] ORD-1042 $89.99 for damaged
 Northstar Shop: I've processed the $89.99 refund.
 ```
@@ -75,8 +78,8 @@ Or run `task test` if the Task CLI is installed.
 
 | Version | Scope |
 | --- | --- |
-| v0.1 (current) | Shop agent, fixed tool registry, refund amount guard, simulated refunds. |
-| v0.2 | Terminal yes/no human approval before processing a refund; track cumulative refunds to prevent duplicate refunds. |
+| v0.1 | Shop agent, fixed tool registry, refund amount guard, simulated refunds. |
+| v0.2 (in progress) | Terminal approval before refunds (implemented); cumulative refund tracking to prevent duplicate refunds (planned). |
 | v0.5 | Queue approval requests and notify the owner asynchronously. |
 
 Imports flow one way: `main` → `gatekeeper.agent` → `gatekeeper.tools` →

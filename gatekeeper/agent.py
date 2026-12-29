@@ -1,14 +1,18 @@
 import json
 import logging
-from typing import Any
-
-from anthropic import Anthropic
+from collections.abc import Callable
+from typing import Any, Protocol
 
 from gatekeeper.tools import TOOL_SCHEMAS, dispatch_tool
 
 
 MAX_TURNS = 5
 MODEL = "claude-haiku-5-5"
+
+
+class MessagesClient(Protocol):
+    @property
+    def messages(self) -> Any: ...
 
 
 def _final_text(response: Any) -> str:
@@ -20,12 +24,14 @@ def _final_text(response: Any) -> str:
 def run_agent(
     messages: list[dict[str, Any]],
     system_prompt: str,
-    client: Anthropic,
+    client: MessagesClient,
+    approve_tool: Callable[[str, dict[str, Any]], bool],
 ) -> tuple[str, list[dict[str, Any]]]:
     if not messages or messages[-1].get("role") != "user":
         raise ValueError("messages must end with a user message.")
 
     conversation = list(messages)
+    refund_approval_denied = False
 
     for _ in range(MAX_TURNS):
         response = client.messages.create(
@@ -67,9 +73,23 @@ def run_agent(
         for tool_use in tool_uses:
             print(f"[TOOL] {tool_use.name} {tool_use.input}")
             try:
-                result = dispatch_tool(tool_use.name, tool_use.input)
-                result_content = json.dumps(result, ensure_ascii=False)
-                is_error = False
+                approved = (
+                    False
+                    if tool_use.name == "refund" and refund_approval_denied
+                    else approve_tool(tool_use.name, tool_use.input)
+                )
+                if approved:
+                    result = dispatch_tool(tool_use.name, tool_use.input)
+                    result_content = json.dumps(result, ensure_ascii=False)
+                    is_error = False
+                else:
+                    if tool_use.name == "refund":
+                        refund_approval_denied = True
+                    result_content = (
+                        f"The {tool_use.name} request was not approved; "
+                        "no action was taken."
+                    )
+                    is_error = True
             except (TypeError, ValueError) as error:
                 result_content = str(error)
                 is_error = True

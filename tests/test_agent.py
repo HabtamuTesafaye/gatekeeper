@@ -77,6 +77,7 @@ def test_agent_marks_over_limit_refund_as_tool_error() -> None:
             ],
             "Test prompt",
             client,
+            lambda _name, _arguments: True,
         )
 
     refund_result = client.calls[2]["messages"][-1]["content"][0]
@@ -84,6 +85,118 @@ def test_agent_marks_over_limit_refund_as_tool_error() -> None:
     assert history[-1]["role"] == "assistant"
     assert refund_result["is_error"] is True
     assert "cannot exceed the order total" in refund_result["content"]
+    assert "[REFUND]" not in output.getvalue()
+
+
+def test_agent_executes_refund_after_approval() -> None:
+    client = FakeClient(
+        [
+            SimpleNamespace(
+                stop_reason="tool_use",
+                content=[
+                    _tool_use(
+                        "lookup-1",
+                        "lookup_order",
+                        {"order_id": "ORD-1043"},
+                    )
+                ],
+            ),
+            SimpleNamespace(
+                stop_reason="tool_use",
+                content=[
+                    _tool_use(
+                        "refund-1",
+                        "refund",
+                        {
+                            "order_id": "ORD-1043",
+                            "amount": 64.5,
+                            "reason": "damaged",
+                        },
+                    )
+                ],
+            ),
+            SimpleNamespace(
+                stop_reason="end_turn",
+                content=[
+                    SimpleNamespace(
+                        type="text",
+                        text="The refund was processed.",
+                    )
+                ],
+            ),
+        ]
+    )
+    approved_tools: list[str] = []
+    output = io.StringIO()
+
+    def approve_tool(name: str, _arguments: dict[str, object]) -> bool:
+        approved_tools.append(name)
+        return True
+
+    with contextlib.redirect_stdout(output):
+        final_text, _history = run_agent(
+            [{"role": "user", "content": "Refund ORD-1043, damaged."}],
+            "Test prompt",
+            client,
+            approve_tool,
+        )
+
+    assert final_text == "The refund was processed."
+    assert approved_tools == ["lookup_order", "refund"]
+    assert "[REFUND] ORD-1043 $64.50 for damaged" in output.getvalue()
+
+
+def test_agent_does_not_retry_a_refund_after_approval_is_rejected() -> None:
+    refund_inputs = {
+        "order_id": "ORD-1043",
+        "amount": 64.5,
+        "reason": "damaged",
+    }
+    client = FakeClient(
+        [
+            SimpleNamespace(
+                stop_reason="tool_use",
+                content=[_tool_use("refund-1", "refund", refund_inputs)],
+            ),
+            SimpleNamespace(
+                stop_reason="tool_use",
+                content=[_tool_use("refund-2", "refund", refund_inputs)],
+            ),
+            SimpleNamespace(
+                stop_reason="end_turn",
+                content=[
+                    SimpleNamespace(
+                        type="text",
+                        text="The refund was not approved.",
+                    )
+                ],
+            ),
+        ]
+    )
+    approval_calls: list[tuple[str, dict[str, object]]] = []
+    output = io.StringIO()
+
+    def reject_refund(
+        name: str,
+        arguments: dict[str, object],
+    ) -> bool:
+        approval_calls.append((name, arguments))
+        return False
+
+    with contextlib.redirect_stdout(output):
+        final_text, _history = run_agent(
+            [{"role": "user", "content": "Refund ORD-1043, damaged."}],
+            "Test prompt",
+            client,
+            reject_refund,
+        )
+
+    first_result = client.calls[1]["messages"][-1]["content"][0]
+    second_result = client.calls[2]["messages"][-1]["content"][0]
+    assert final_text == "The refund was not approved."
+    assert len(approval_calls) == 1
+    assert first_result["is_error"] is True
+    assert second_result["is_error"] is True
     assert "[REFUND]" not in output.getvalue()
 
 
@@ -103,6 +216,7 @@ def test_agent_warns_if_response_hits_max_tokens(caplog) -> None:
         [{"role": "user", "content": "Hello"}],
         "Test prompt",
         client,
+        lambda _name, _arguments: True,
     )
 
     assert final_text == "Partial response"

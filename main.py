@@ -1,9 +1,11 @@
+from decimal import Decimal
 from typing import Any
 
 from anthropic import Anthropic
 from dotenv import load_dotenv
 
 from gatekeeper.agent import run_agent
+from gatekeeper.shop import validate_refund_request
 
 
 SYSTEM_PROMPT = """\
@@ -17,11 +19,42 @@ For every refund request, look up the order first and wait for the result.
 If the order cannot be found, politely explain that you cannot locate it.
 If a requested refund is greater than the order total, politely refuse it.
 For a full refund, use the exact order total returned by the lookup.
+Refunds require approval from the terminal operator before processing. If
+approval is declined, tell the customer the refund was not processed and do not
+request it again during the current response.
 Only process refunds for damaged, late, or wrong_item reasons. If the reason is
 unclear, ask the customer to clarify.
 Never say a refund was processed unless the refund result confirms it.
 For greetings or general questions, answer without looking up an order.
 """
+
+
+def approve_tool_use(tool_name: str, arguments: dict[str, Any]) -> bool:
+    if tool_name != "refund":
+        return True
+
+    request, order = validate_refund_request(arguments)
+    order_total = Decimal(str(order["amount"]))
+    refund_amount = Decimal(str(request.amount))
+    print(
+        f"\n[APPROVAL] {request.order_id} {order['item']}: "
+        f"${refund_amount:.2f} of ${order_total:.2f} for {request.reason}."
+    )
+
+    while True:
+        try:
+            answer = input("Approve refund? [y/N]: ").strip().lower()
+        except EOFError:
+            print("\n[APPROVAL] No approval received; refund not processed.")
+            return False
+
+        if answer in {"y", "yes"}:
+            print("[APPROVAL] Approved.")
+            return True
+        if answer in {"", "n", "no"}:
+            print("[APPROVAL] Rejected. No refund was processed.")
+            return False
+        print("Please enter y or n.")
 
 
 def main() -> None:
@@ -44,7 +77,12 @@ def main() -> None:
             continue
 
         messages.append({"role": "user", "content": user_text})
-        final_text, messages = run_agent(messages, SYSTEM_PROMPT, client)
+        final_text, messages = run_agent(
+            messages,
+            SYSTEM_PROMPT,
+            client,
+            approve_tool_use,
+        )
         print(final_text)
 
 

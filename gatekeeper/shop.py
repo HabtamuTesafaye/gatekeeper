@@ -61,14 +61,8 @@ def lookup_order(order_id: str) -> dict[str, object]:
     return {"order_id": order_id, **order}
 
 
-def refund(order_id: str, amount: float, reason: str) -> dict[str, str | float]:
-    request = RefundRequest.model_validate(
-        {
-            "order_id": order_id,
-            "amount": amount,
-            "reason": reason,
-        }
-    )
+def validate_refund_request(data: object) -> tuple[RefundRequest, Order]:
+    request = RefundRequest.model_validate(data)
     order = ORDERS.get(request.order_id)
     if order is None:
         raise ShopError(f"Order {request.order_id} was not found.")
@@ -80,6 +74,18 @@ def refund(order_id: str, amount: float, reason: str) -> dict[str, str | float]:
             f"Refund amount cannot exceed the order total of ${order_total:.2f}."
         )
 
+    return request, order
+
+
+def refund(order_id: str, amount: float, reason: str) -> dict[str, str | float]:
+    request, _ = validate_refund_request(
+        {
+            "order_id": order_id,
+            "amount": amount,
+            "reason": reason,
+        }
+    )
+    refund_amount = Decimal(str(request.amount))
     print(
         f"[REFUND] {request.order_id} ${refund_amount:.2f} "
         f"for {request.reason}"
